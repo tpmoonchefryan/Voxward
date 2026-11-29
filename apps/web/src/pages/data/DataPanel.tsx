@@ -223,6 +223,8 @@ export interface DataComplianceSurfaceProps {
   readonly api?: DataApi;
   readonly forceDataHandle?: boolean;
   readonly locale?: VoxWardLocale;
+  /** Optional prefilled subject reference (used by the synthetic sandbox quick-pick). */
+  readonly initialQuery?: string;
 }
 
 export function DataComplianceSurface({
@@ -230,12 +232,13 @@ export function DataComplianceSurface({
   api,
   forceDataHandle,
   locale,
+  initialQuery,
 }: DataComplianceSurfaceProps) {
   const { locale: shellLocale } = useVoxWardShell();
   const resolvedLocale = locale ?? shellLocale;
   const client = useMemo(() => api ?? createDataApi(), [api]);
   const [dataHandle, setDataHandle] = useState<boolean | null>(forceDataHandle ?? null);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery ?? "");
   const [subject, setSubject] = useState<SubjectPanel | null>(null);
   const [flow, setFlow] = useState<DeleteFlow>(IDLE_FLOW);
   const [errorObj, setErrorObj] = useState<unknown>(null);

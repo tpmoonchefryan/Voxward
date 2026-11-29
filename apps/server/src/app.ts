@@ -84,6 +84,7 @@ import { createPersistentCredentialVault, deriveVaultKey, isSecretRef } from "./
 import { redactUrlText } from "./security/redaction.js";
 import { sandboxRoutes } from "./demo/routes.js";
 import { assertSandboxStartupSafe, type SandboxOptions } from "./demo/sandbox-guard.js";
+import type { SandboxRateLimitConfig } from "./demo/session-registry.js";
 
 export interface AppOptions {
   readonly modules: ModuleRegistry;
@@ -111,7 +112,11 @@ export interface AppOptions {
   /** Optional periodic retention sweep interval in milliseconds (N15c). */
   readonly retentionSweepIntervalMs?: number;
   /** Opt-in isolated synthetic sandbox routes. Disabled by default. */
-  readonly sandbox?: SandboxOptions;
+  readonly sandbox?: SandboxOptions & {
+    readonly rateLimit?: SandboxRateLimitConfig;
+    readonly maxSessions?: number;
+    readonly sessionTtlMs?: number;
+  };
   /** Optional 32-byte key (or derived seed) for sealing persisted adapter secrets in CredentialVault. */
   readonly vaultKey?: Buffer | string;
   /** Optional custom fetch implementation for real adapter probe / fetch-models / YouTube ban sync actions. */
@@ -179,6 +184,13 @@ export function buildApp({
   if (database !== undefined) {
     if (sandbox?.enabled === true) {
       assertSandboxStartupSafe(sandbox, database.filePath);
+      app.register(sandboxRoutes, {
+        database,
+        outputSubscribers,
+        ...(sandbox.rateLimit ? { rateLimit: sandbox.rateLimit } : {}),
+        ...(sandbox.maxSessions !== undefined ? { maxSessions: sandbox.maxSessions } : {}),
+        ...(sandbox.sessionTtlMs !== undefined ? { sessionTtlMs: sandbox.sessionTtlMs } : {}),
+      });
     }
     app.register(authRoutes, {
       database,
@@ -252,9 +264,6 @@ export function buildApp({
       },
     );
     startNativeOutput(app, database, outputSubscribers, nativeOutput);
-    if (sandbox?.enabled === true) {
-      app.register(sandboxRoutes, { database });
-    }
   }
   return app;
 }

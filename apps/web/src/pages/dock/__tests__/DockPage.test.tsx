@@ -101,6 +101,7 @@ describe("Pure Streamer Dock (VW-Draft-02)", () => {
     expect(html.indexOf("Oldest top chat")).toBeLessThan(html.indexOf("Nice stream"));
     expect(html.indexOf("Nice stream")).toBeLessThan(html.indexOf("Newest bottom chat"));
     expect(html).not.toContain("Hidden spam message");
+    expect(html).not.toContain("Allow (+Score)");
     expect(html).not.toContain("Allow (Restore Score)");
     expect(html).not.toContain("Allow (No Score)");
     expect(html).not.toContain("Confirmed Block");

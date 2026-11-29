@@ -228,7 +228,7 @@ export const SHELL_CHROME_COPY: Readonly<Record<VoxWardLocale, ShellChromeCopy>>
     activeChannel: "当前频道",
     signIn: "登录账号",
     signOut: "退出登录",
-    guest: "未登录",
+    guest: "访客",
     sessionRequiredTitle: "需要登录会话",
     sessionRequiredBody: "请先登录操作员或频道管理员账号，再访问当前工作台内容。",
     signInNow: "立即登录",

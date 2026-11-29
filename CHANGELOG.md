@@ -3,11 +3,28 @@
 All notable changes to VoxWard are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and this project uses semantic pre-release / version tags (`rc0.1.x`, package manifests `0.1.1-rc.0`).
+and this project uses semantic pre-release / version tags (`rc0.1.x`, package manifests `0.1.2-rc.0`).
 
 > Only **English** is maintained for `CHANGELOG.md`.
 
 ## [Unreleased]
+
+## [rc0.1.2] - 2026-11-29
+
+Pre-release candidate (`0.1.2-rc.0`) upgrading the isolated interactive `/sandbox` to exercise the full backend moderation, privacy, governance, and output protocol pipelines, alongside standalone judge-mode shell isolation and five-locale copy polish.
+
+### Added
+
+- **Full-Pipeline Interactive Sandbox (`/sandbox`)**:
+  - **Visitor-Scoped Isolation & Quotas**: Ephemeral per-visitor sandbox channels (`x-sandbox-session` -> `sandbox-v-*`) with LRU/TTL eviction, full table/cache purge (`purgeSandboxChannel`), and `429 SANDBOX_RATE_LIMITED` mutation rate limiting.
+  - **Live Backend Verdict Feed & Multi-Matcher Rules**: Connected the stream simulator (`POST /sandbox-api/events/tick`) to the real moderation pipeline with exact, normalized, bounded-regex, homophone reading, language-scoped, `DEDUCT`, and whitelist rules, exposing `FAST_PASS`, `BASE_RULE`, `MODEL`, `MANUAL`, and `PENDING_REVIEW` decision sources and latency metrics.
+  - **Interactive Labs & Governance Workbenches**: Added the Message Anatomy & Identity Transition Lab, synthetic AI fault-injection & `item-*` pseudonymized payload inspector, live `vw-output.v1` WebSocket + mapped `blivechat` frame inspector with `WARD_BLOCKED` retraction and `4403` grant revocation, candidate-to-rule snapshot promotion/rollback, real two-phase `DataRoutes` deletion + score-exception verification, bidirectional `LogViewerSurface` correlation tracing, and RFC-4180 CSV + `Deny > Grant > Not Set` RBAC synthesis previews.
+- **Standalone Judge Shell Mode (`standaloneMode`)**: Added controlled `standaloneMode` on `VoxWardShell` so `/sandbox` hides production top-bar navigation links, notifications, and the `Sign in` button while keeping brand identity and Guest theme/5-language preferences intact.
+
+### Fixed
+
+- Eliminated unauthenticated `GET /auth/session` `401` console errors when loading `/sandbox` in standalone guest mode, suppressed `403` simulator ticks under read-only `DEMO_STAGE_VIEWER`, preserved `ALLOW_NOISE` classifications in embedded views, and cleared the OBS preview stage with an explicit `4403` notice upon grant revocation.
+- Refined five-locale (`en`, `zh-CN`, `ja`, `ko`, `fr`) UI copy for native-speaker naturalness, separating additive live-moderation scoring (`Allow (+Score)`) from historical blocklist score restoration (`Allow (Restore Score)`), unifying compact 9-tab labels without truncation, and localizing pipeline verdict badges.
 
 ## [rc0.1.1] - 2026-11-27
 

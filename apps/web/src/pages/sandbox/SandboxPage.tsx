@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Badge,
   Button,
+  Card,
   Divider,
   EmptyState,
   EnvironmentBanner,
@@ -12,9 +13,10 @@ import { BannerNotice } from "../../components/banner-notice";
 import { SectionTabs } from "../../components/section-tabs";
 import { UntrustedText } from "../../components/untrusted-text/UntrustedText";
 import {
+  MODERATION_COPY,
   pickLocale,
   SANDBOX_COPY,
-  SHELL_CHROME_COPY,
+  SANDBOX_SHOWCASE_COPY,
   type VoxWardLocale,
 } from "../../i18n";
 import { useVoxWardShell, VoxWardShell } from "../../shell";
@@ -22,10 +24,17 @@ import type { DataApi, SubjectPanel } from "../data/api";
 import { DataComplianceSurface } from "../data/DataPanel";
 import type { DockApi, DockSnapshot } from "../dock/api";
 import { PureDockSurface } from "../dock/DockPage";
-import type { ModerationApi } from "../moderation/api";
+import { LogViewerSurface } from "../logs/LogViewer";
+import type { CandidateCardView, ModerationApi, TermCategoryView } from "../moderation/api";
 import { ModerationWorkbench } from "../moderation/ModerationPage";
 import { createInitialStageState, type StageState } from "../overlay/api";
 import { StageView } from "../overlay/Stage";
+import { SandboxAiFaultsPanel } from "./SandboxAiFaultsPanel";
+import { SandboxAnatomyPanel } from "./SandboxAnatomyPanel";
+import { SandboxGovernanceTab } from "./SandboxGovernanceTab";
+import { SandboxMetricsStrip } from "./SandboxMetricsStrip";
+import { SandboxOutputPanel } from "./SandboxOutputPanel";
+import { SandboxWalkthroughBar } from "./SandboxWalkthroughBar";
 import {
   createSandboxApi,
   type DemoRole,
@@ -74,6 +83,8 @@ export interface SandboxViewProps {
   readonly error: string | null;
   readonly locale?: VoxWardLocale;
   readonly showInlineBanner?: boolean;
+  readonly api?: SandboxApi;
+  readonly onSnapshotUpdate?: (snapshot: SandboxSnapshot) => void;
   readonly simulatedChats?: readonly SimulatedChatEntry[];
   readonly simulatedScs?: readonly SimulatedScEntry[];
   readonly streamRunning?: boolean;
@@ -100,6 +111,11 @@ function toDockSnapshot(
 ): DockSnapshot {
   const chId = snap?.channelId ?? "ch_sandbox_1";
   const scMap = new Map<string, DockSnapshot["feed"]["approvedSc"][number]>();
+  const hasBackendFeed = (snap?.recentEvents?.length ?? 0) > 0;
+  const backendClassification = new Map<string, string>();
+  for (const ev of snap?.recentEvents ?? []) {
+    backendClassification.set(ev.eventId, ev.classification);
+  }
 
   for (const item of snap?.approvedStage ?? []) {
     const payment = item.payment ?? null;
@@ -124,7 +140,7 @@ function toDockSnapshot(
     });
   }
 
-  for (const sc of simulatedScs) {
+  for (const sc of hasBackendFeed ? [] : simulatedScs) {
     scMap.set(sc.id, {
       eventId: sc.id,
       correlationId: sc.id,
@@ -151,7 +167,7 @@ function toDockSnapshot(
       correlationId: item.correlationId,
       subjectRef: item.subjectKey,
       localStatus: "ALLOW",
-      classification: "ALLOW_MEANINGFUL",
+      classification: backendClassification.get(item.eventId) ?? "ALLOW_MEANINGFUL",
       platformDeleteStatus: "NOT_APPLICABLE",
       bodyFolded: false,
       originalText: item.text,
@@ -175,7 +191,24 @@ function toDockSnapshot(
       deliveryStatus: null,
     });
   }
-  for (const chat of simulatedChats) {
+  for (const ev of snap?.recentEvents ?? []) {
+    if (streamMap.has(ev.eventId) || ev.classification === "PENDING_REVIEW") continue;
+    const isBlock = ev.classification === "BLOCK";
+    streamMap.set(ev.eventId, {
+      eventId: ev.eventId,
+      correlationId: ev.correlationId,
+      subjectRef: ev.subjectKey,
+      localStatus: isBlock ? "BLOCK" : "ALLOW",
+      classification: ev.classification,
+      platformDeleteStatus: "NOT_APPLICABLE",
+      bodyFolded: false,
+      originalText: ev.text,
+      decidedAt: ev.decidedAt,
+      deliveryId: isBlock ? null : ev.eventId,
+      deliveryStatus: isBlock ? null : "DELIVERED",
+    });
+  }
+  for (const chat of hasBackendFeed ? [] : simulatedChats) {
     streamMap.set(chat.id, {
       eventId: chat.id,
       correlationId: chat.id,
@@ -190,7 +223,7 @@ function toDockSnapshot(
       deliveryStatus: "DELIVERED",
     });
   }
-  for (const sc of simulatedScs) {
+  for (const sc of hasBackendFeed ? [] : simulatedScs) {
     streamMap.set(sc.id, {
       eventId: sc.id,
       correlationId: sc.id,
@@ -214,8 +247,11 @@ function toDockSnapshot(
     channel: { channelId: chId, displayName: channelName, platform: "youtube" },
     capabilities: ["queue.read", "review.decide", "message.original"],
     scTranslationEnabled: true,
-    modelIssues: [],
-    faults: { platformFault: null, modelFault: null },
+    modelIssues: (snap?.modelIssues ?? []).map((issue) => ({ code: issue, path: "model" })),
+    faults: {
+      platformFault: snap?.faults?.platformFault ?? null,
+      modelFault: snap?.faults?.modelFault ?? null,
+    },
     feed: {
       approvedSc: scItems,
       reviewQueue: (snap?.reviewQueue ?? []).map((task) => ({
@@ -300,6 +336,8 @@ export function SandboxView({
   error,
   locale,
   showInlineBanner = true,
+  api,
+  onSnapshotUpdate,
   simulatedChats = [],
   simulatedScs = [],
   streamRunning = true,
@@ -319,12 +357,43 @@ export function SandboxView({
   const { locale: shellLocale } = useVoxWardShell();
   const resolvedLocale = locale ?? shellLocale;
   const copy = pickLocale(SANDBOX_COPY, resolvedLocale);
+  const showcaseCopy = pickLocale(SANDBOX_SHOWCASE_COPY, resolvedLocale);
+  const modCopy = pickLocale(MODERATION_COPY, resolvedLocale);
 
   const [tab, setTab] = useState<string>("moderation");
+  const [selectedCorrelationId, setSelectedCorrelationId] = useState<string | null>(null);
+  const [exercisedIds, setExercisedIds] = useState<ReadonlySet<string>>(() => new Set());
+  const markExercised = useCallback((id: string) => {
+    setExercisedIds((prev) => (prev.has(id) ? prev : new Set([...prev, id])));
+  }, []);
+  const applySnapshot = useCallback(
+    (next: SandboxSnapshot) => {
+      onSnapshotUpdate?.(next);
+    },
+    [onSnapshotUpdate],
+  );
   const caps = useMemo(() => new Set(capabilities), [capabilities]);
   const canModerate = caps.has("review.decide") || caps.has("queue.read");
   const canPrivacy = caps.has("privacy.delete");
   const canStage = caps.has("stage.read") || role === "DEMO_STAGE_VIEWER";
+  const logsFetch = useMemo(() => api?.createLogsFetch(role), [api, role]);
+  const [dataQuickPick, setDataQuickPick] = useState<string>("");
+  const tabsAnchorRef = useRef<HTMLDivElement | null>(null);
+  const revealTabs = useCallback(() => {
+    const el = tabsAnchorRef.current;
+    if (el && typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, []);
+  const traceCorrelation = useCallback(
+    (correlationId: string) => {
+      setSelectedCorrelationId(correlationId);
+      markExercised("logs-chain");
+      setTab("logs");
+      revealTabs();
+    },
+    [markExercised, revealTabs],
+  );
 
   const blockedFallbackIso = useMemo(() => {
     void snapshot;
@@ -366,21 +435,117 @@ export function SandboxView({
       resendDelivery: sandboxDockApi.resendDelivery,
       editSubjectList: async () => ({ status: "OK" }),
       editTerm: async () => ({ status: "OK" }),
-      listCandidates: async () => [],
-      confirmCandidate: async () => {
-        throw new Error("SANDBOX_READONLY_CANDIDATE");
+      listCandidates: async () => {
+        const cards = api
+          ? await api.listCandidates(role)
+          : (snapshot?.candidateCards ?? []);
+        return cards.map(
+          (c): CandidateCardView => ({
+            id: c.id,
+            term: c.term,
+            note: c.note,
+            sourceCorrelationId: c.sourceCorrelationId,
+            status: c.status,
+            ruleVersion: c.ruleVersion,
+          }),
+        );
       },
-      rejectCandidate: async () => {
-        throw new Error("SANDBOX_READONLY_CANDIDATE");
+      confirmCandidate: async (_cid, cardId) => {
+        if (!api) throw new Error("SANDBOX_READONLY_CANDIDATE");
+        const res = await api.confirmCandidate(role, cardId);
+        applySnapshot(res.snapshot);
+        markExercised("candidates");
+        const found = res.snapshot.candidateCards?.find((c) => c.id === cardId);
+        return {
+          card: {
+            id: found?.id ?? cardId,
+            term: found?.term ?? "",
+            note: found?.note ?? null,
+            sourceCorrelationId: found?.sourceCorrelationId ?? "",
+            status: "CONFIRMED",
+            ruleVersion: res.ruleVersion,
+          },
+        };
       },
-      listTermCategories: async () => [],
-      appendBlacklistTerm: async () => {},
+      rejectCandidate: async (_cid, cardId) => {
+        if (!api) throw new Error("SANDBOX_READONLY_CANDIDATE");
+        const nextSnap = await api.rejectCandidate(role, cardId);
+        applySnapshot(nextSnap);
+        const found = nextSnap.candidateCards?.find((c) => c.id === cardId);
+        return {
+          card: {
+            id: found?.id ?? cardId,
+            term: found?.term ?? "",
+            note: found?.note ?? null,
+            sourceCorrelationId: found?.sourceCorrelationId ?? "",
+            status: "REJECTED",
+            ruleVersion: found?.ruleVersion ?? null,
+          },
+        };
+      },
+      listTermCategories: async () => {
+        if (!api) return [];
+        const wl = await api.getWordlist(role);
+        return wl.categories.map(
+          (cat): TermCategoryView => ({
+            code: cat.code,
+            label: cat.label,
+            listKind: cat.listKind,
+            description: cat.description,
+            createdAt: "2026-11-28T00:00:00.000Z",
+          }),
+        );
+      },
+      appendBlacklistTerm: async (_cid, input) => {
+        if (!api) return;
+        const res = await api.appendTerm(role, {
+          term: input.term,
+          listKind: "BLACKLIST",
+          categoryCode: input.categoryCode,
+          matchKind: input.matchKind ?? "CONTAINS",
+        });
+        applySnapshot(res.snapshot);
+        markExercised("candidates");
+      },
     }),
-    [sandboxDockApi],
+    [api, applySnapshot, markExercised, role, sandboxDockApi, snapshot?.candidateCards],
   );
 
-  const sandboxDataApi: DataApi = useMemo(
-    () => ({
+  const sandboxDataApi: DataApi = useMemo(() => {
+    if (api) {
+      const inner = api.createDataApi(role);
+      const refresh = async () => {
+        try {
+          const state = await api.getState(role);
+          applySnapshot(state.snapshot);
+        } catch {
+          // Ignore refresh failure when session state isn't readable
+        }
+      };
+      return {
+        capabilities: inner.capabilities,
+        subject: inner.subject,
+        register: async (cid, input) => {
+          const res = await inner.register(cid, input);
+          await refresh();
+          markExercised("privacy-2phase");
+          return res;
+        },
+        decideVerification: async (cid, requestId, decision) => {
+          const res = await inner.decideVerification(cid, requestId, decision);
+          await refresh();
+          markExercised("privacy-2phase");
+          return res;
+        },
+        execute: async (cid, requestId) => {
+          const res = await inner.execute(cid, requestId);
+          await refresh();
+          markExercised("privacy-2phase");
+          return res;
+        },
+      };
+    }
+    return {
       capabilities: async () => ({ dataHandle: canPrivacy }),
       subject: async (_cid, subjectRef): Promise<SubjectPanel> => {
         const sub =
@@ -485,8 +650,45 @@ export function SandboxView({
           updatedAt: nowStr,
         };
       },
-    }),
-    [canPrivacy, onTriggerScenario, snapshot, copy.retentionCategory],
+    };
+  }, [api, applySnapshot, canPrivacy, copy.retentionCategory, markExercised, onTriggerScenario, role, snapshot]);
+
+  const handleTryWalkthrough = useCallback(
+    (itemId: string) => {
+      switch (itemId) {
+        case "fast-pass":
+        case "multi-rules":
+        case "anatomy":
+          setTab("anatomy");
+          break;
+        case "ai-privacy":
+        case "ai-fault":
+          setTab("ai");
+          break;
+        case "candidates":
+          setTab("moderation");
+          break;
+        case "logs-chain":
+          setTab("logs");
+          break;
+        case "privacy-2phase":
+          if (!canPrivacy) {
+            onSelectRole("DEMO_PRIVACY_AUDITOR");
+          }
+          setTab("data");
+          break;
+        case "output-ws":
+          setTab("overlay");
+          break;
+        case "csv-rbac":
+          setTab("governance");
+          break;
+        default:
+          break;
+      }
+      revealTabs();
+    },
+    [canPrivacy, onSelectRole, revealTabs],
   );
 
   return (
@@ -639,89 +841,245 @@ export function SandboxView({
             />
           </section>
           {canStage ? (
-            <PureDockSurface
-              channelId={dockSnap.channel.channelId}
-              api={sandboxDockApi}
-              initialSnapshot={dockSnap}
-              pollIntervalMs={30000}
-              locale={resolvedLocale}
-            />
-          ) : null}
-        </div>
-      ) : (
-        <SectionTabs
-          label={copy.tabsAria}
-          selectedId={tab}
-          onSelect={setTab}
-          items={[
-            { id: "moderation", label: copy.tabs.moderation },
-            { id: "dock", label: copy.tabs.dock },
-            { id: "overlay", label: copy.tabs.overlay },
-            { id: "data", label: copy.tabs.data },
-            { id: "subjects", label: copy.tabs.subjects },
-          ]}
-        >
-          {tab === "moderation" ? (
-            canModerate ? (
-              <ModerationWorkbench
+            <>
+              <div className="vw-panel-card">
+                <strong>{copy.tabs.overlay}</strong>
+                <div className="vw-obs-preview-frame" data-sandbox-obs-preview="">
+                  <StageView state={sandboxStageState} previewMode locale={resolvedLocale} />
+                </div>
+              </div>
+              <PureDockSurface
                 channelId={dockSnap.channel.channelId}
-                api={sandboxModerationApi}
+                api={sandboxDockApi}
                 initialSnapshot={dockSnap}
                 pollIntervalMs={30000}
                 locale={resolvedLocale}
               />
+            </>
+          ) : null}
+        </div>
+      ) : (
+        <div className="vw-stack-md">
+          <SandboxWalkthroughBar
+            copy={showcaseCopy.walkthrough}
+            snapshot={snapshot}
+            exercisedIds={exercisedIds}
+            onTryItem={handleTryWalkthrough}
+          />
+          <SandboxMetricsStrip copy={showcaseCopy.metrics} metrics={snapshot?.metrics} />
+          <div ref={tabsAnchorRef} aria-hidden="true" />
+          <SectionTabs
+            label={copy.tabsAria}
+            selectedId={tab}
+            onSelect={(id) => {
+              setTab(id);
+              if (id === "logs") markExercised("logs-chain");
+            }}
+            items={[
+              { id: "moderation", label: copy.tabLabels.moderation },
+              { id: "anatomy", label: copy.tabLabels.anatomy },
+              { id: "overlay", label: copy.tabLabels.overlay },
+              { id: "logs", label: copy.tabLabels.logs },
+              { id: "ai", label: copy.tabLabels.ai },
+              { id: "data", label: copy.tabLabels.data },
+              { id: "governance", label: copy.tabLabels.governance },
+              { id: "dock", label: copy.tabLabels.dock },
+              { id: "subjects", label: copy.tabLabels.subjects },
+            ]}
+          >
+            {tab === "moderation" ? (
+              canModerate ? (
+                <div className="vw-stack-md">
+                  <ModerationWorkbench
+                    channelId={dockSnap.channel.channelId}
+                    api={sandboxModerationApi}
+                    initialSnapshot={dockSnap}
+                    pollIntervalMs={30000}
+                    locale={resolvedLocale}
+                  />
+                  <Card tone="quiet">
+                    <div className="vw-stack-sm">
+                      <strong>{showcaseCopy.feed.heading}</strong>
+                      {(snapshot?.recentEvents?.length ?? 0) === 0 ? (
+                        <span className="vw-caption vw-muted">{showcaseCopy.feed.empty}</span>
+                      ) : (
+                        (snapshot?.recentEvents ?? []).slice(0, 8).map((ev) => (
+                          <Card key={ev.eventId} tone="neutral">
+                            <div className="vw-row-between">
+                              <div className="vw-row-wrap">
+                                <Badge tone={ev.classification === "BLOCK" ? "danger" : ev.classification === "PENDING_REVIEW" ? "warning" : "positive"}>
+                                  {ev.classification === "ALLOW_MEANINGFUL"
+                                    ? modCopy.classAllowScore
+                                    : ev.classification === "ALLOW_NOISE"
+                                      ? modCopy.classAllowNoScore
+                                      : ev.classification === "BLOCK"
+                                        ? modCopy.classBlock
+                                        : ev.classification === "PENDING_REVIEW"
+                                          ? modCopy.pendingBadge
+                                          : ev.classification}
+                                </Badge>
+                                <Badge tone="accent">
+                                  {showcaseCopy.feed.sourceLabels[ev.decisionSource] ?? ev.decisionSource}
+                                </Badge>
+                                <UntrustedText text={ev.text} />
+                              </div>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="quiet"
+                                onClick={() => traceCorrelation(ev.correlationId)}
+                              >
+                                {showcaseCopy.feed.traceBtn}
+                              </Button>
+                            </div>
+                          </Card>
+                        ))
+                      )}
+                    </div>
+                  </Card>
+                </div>
+              ) : (
+                <div className="vw-panel-card">
+                  <EmptyState
+                    tone="warning"
+                    title={copy.noModRoleTitle}
+                    description={copy.noModRoleDesc}
+                  />
+                </div>
+              )
+            ) : tab === "anatomy" ? (
+              <SandboxAnatomyPanel
+                copy={showcaseCopy.anatomy}
+                labels={showcaseCopy.labels}
+                traceLabel={showcaseCopy.feed.traceBtn}
+                onTrace={traceCorrelation}
+                role={role}
+                capabilities={capabilities}
+                subjects={snapshot?.subjects ?? []}
+                api={api}
+                onSnapshot={applySnapshot}
+                onExercised={markExercised}
+              />
+            ) : tab === "dock" ? (
+              <PureDockSurface
+                channelId={dockSnap.channel.channelId}
+                api={sandboxDockApi}
+                initialSnapshot={dockSnap}
+                pollIntervalMs={30000}
+                locale={resolvedLocale}
+              />
+            ) : tab === "overlay" ? (
+              <SandboxOutputPanel
+                copy={showcaseCopy.output}
+                labels={showcaseCopy.labels}
+                previewHeading={copy.tabs.overlay}
+                role={role}
+                capabilities={capabilities}
+                outputState={snapshot?.outputState}
+                approvedStage={snapshot?.approvedStage ?? []}
+                fallbackStageState={sandboxStageState}
+                locale={resolvedLocale}
+                api={api}
+                onSnapshot={applySnapshot}
+                onExercised={markExercised}
+              />
+            ) : tab === "logs" ? (
+              <LogViewerSurface
+                key={selectedCorrelationId ?? "all"}
+                channelIdParam={dockSnap.channel.channelId}
+                fetchImpl={logsFetch}
+                initialCorrelationId={selectedCorrelationId}
+              />
+            ) : tab === "ai" ? (
+              <SandboxAiFaultsPanel
+                copy={showcaseCopy.aiFaults}
+                copyLabel={showcaseCopy.labels.copyLabel}
+                role={role}
+                capabilities={capabilities}
+                faults={snapshot?.faults}
+                inspection={snapshot?.lastAiInspection}
+                api={api}
+                onSnapshot={applySnapshot}
+                onExercised={markExercised}
+              />
+            ) : tab === "data" ? (
+              canPrivacy ? (
+                <div className="vw-stack-md">
+                  <Card tone="quiet">
+                    <div className="vw-row-wrap">
+                      <span className="vw-caption vw-muted">{showcaseCopy.labels.dataSubjectHint}</span>
+                      {(snapshot?.subjects ?? []).map((s) => (
+                        <Button
+                          key={s.subjectKey}
+                          type="button"
+                          size="sm"
+                          variant={dataQuickPick === s.subjectKey ? "primary" : "secondary"}
+                          onClick={() => setDataQuickPick(s.subjectKey)}
+                        >
+                          {s.subjectKey}
+                        </Button>
+                      ))}
+                    </div>
+                  </Card>
+                  <DataComplianceSurface
+                    key={dataQuickPick || "empty"}
+                    channelId={dockSnap.channel.channelId}
+                    api={sandboxDataApi}
+                    forceDataHandle={canPrivacy}
+                    locale={resolvedLocale}
+                    initialQuery={dataQuickPick}
+                  />
+                </div>
+              ) : (
+                <div className="vw-panel-card">
+                  <EmptyState
+                    tone="warning"
+                    title={copy.dataRoleHintTitle}
+                    description={copy.dataRoleHintDesc}
+                    action={
+                      <Button type="button" variant="primary" onClick={() => onSelectRole("DEMO_PRIVACY_AUDITOR")}>
+                        {copy.dataRoleHintBtn}
+                      </Button>
+                    }
+                  />
+                </div>
+              )
+            ) : tab === "governance" ? (
+              <SandboxGovernanceTab
+                copy={showcaseCopy.governance}
+                labels={showcaseCopy.labels}
+                role={role}
+                capabilities={capabilities}
+                wordlistVersion={snapshot?.wordlistVersion ?? 1}
+                api={api}
+                onSnapshot={applySnapshot}
+                onExercised={markExercised}
+              />
             ) : (
-              <div className="vw-panel-card">
-                <EmptyState
-                  tone="warning"
-                  title={copy.noModRoleTitle}
-                  description={copy.noModRoleDesc}
-                />
+              <div className="vw-stack-md">
+                <section className="vw-panel-card">
+                  <strong>{copy.subjectsHeading}</strong>
+                  <TableShell
+                    label={copy.subjectsTableLabel}
+                    columns={[
+                      { key: "subject", label: copy.colSubject },
+                      { key: "score", label: copy.colScore },
+                      { key: "gen", label: copy.colGen },
+                      { key: "exception", label: copy.colException },
+                    ]}
+                    rows={(snapshot?.subjects ?? []).map((s) => ({
+                      subject: <UntrustedText text={s.subjectKey} />,
+                      score: s.currentScore,
+                      gen: s.processingGeneration,
+                      exception: s.hasException ? copy.exceptionActive : copy.exceptionNormal,
+                    }))}
+                    emptyState={<EmptyState title={copy.emptySubjects} />}
+                  />
+                </section>
               </div>
-            )
-          ) : tab === "dock" ? (
-            <PureDockSurface
-              channelId={dockSnap.channel.channelId}
-              api={sandboxDockApi}
-              initialSnapshot={dockSnap}
-              pollIntervalMs={30000}
-              locale={resolvedLocale}
-            />
-          ) : tab === "overlay" ? (
-            <div className="vw-obs-preview-frame" data-sandbox-obs-preview="">
-              <StageView state={sandboxStageState} previewMode locale={resolvedLocale} />
-            </div>
-          ) : tab === "data" ? (
-            <DataComplianceSurface
-              channelId={dockSnap.channel.channelId}
-              api={sandboxDataApi}
-              forceDataHandle={canPrivacy}
-              locale={resolvedLocale}
-            />
-          ) : (
-            <div className="vw-stack-md">
-              <section className="vw-panel-card">
-                <strong>{copy.subjectsHeading}</strong>
-                <TableShell
-                  label={copy.subjectsTableLabel}
-                  columns={[
-                    { key: "subject", label: copy.colSubject },
-                    { key: "score", label: copy.colScore },
-                    { key: "gen", label: copy.colGen },
-                    { key: "exception", label: copy.colException },
-                  ]}
-                  rows={(snapshot?.subjects ?? []).map((s) => ({
-                    subject: <UntrustedText text={s.subjectKey} />,
-                    score: s.currentScore,
-                    gen: s.processingGeneration,
-                    exception: s.hasException ? copy.exceptionActive : copy.exceptionNormal,
-                  }))}
-                  emptyState={<EmptyState title={copy.emptySubjects} />}
-                />
-              </section>
-            </div>
-          )}
-        </SectionTabs>
+            )}
+          </SectionTabs>
+        </div>
       )}
     </main>
   );
@@ -760,31 +1118,71 @@ export function SandboxPage({ api }: { readonly api?: SandboxApi }) {
   const chatSeqRef = useRef(initialFeed.nextChatSeq);
   const scSeqRef = useRef(initialFeed.nextScSeq);
   const nextScAtRef = useRef(0);
+  const tickInFlightRef = useRef(false);
+  const capabilitiesRef = useRef<readonly string[]>(capabilities);
+  capabilitiesRef.current = capabilities;
+  const offlineRef = useRef(true);
 
-  const pushNextSc = useCallback((nowMs: number, intervalMs: number) => {
-    const seq = scSeqRef.current;
-    scSeqRef.current += 1;
-    const entry = nextSimulatedSuperChat(seq, nowMs);
-    setSimulatedScs((prev) => appendBounded(prev, entry, MAX_SIMULATED_SCS));
-    setStreamStats((prev) => ({ ...prev, scCount: prev.scCount + 1 }));
-    nextScAtRef.current = nowMs + intervalMs;
-    setNextScInSec(Math.max(1, Math.ceil(intervalMs / 1000)));
-  }, []);
+  const pushBackendTick = useCallback(
+    async (kind: "chat" | "sc", nowMs: number, intervalMs: number) => {
+      const localFallback = () => {
+        if (kind === "sc") {
+          const seq = scSeqRef.current;
+          scSeqRef.current += 1;
+          const entry = nextSimulatedSuperChat(seq, nowMs);
+          setSimulatedScs((prev) => appendBounded(prev, entry, MAX_SIMULATED_SCS));
+          setStreamStats((prev) => ({ ...prev, scCount: prev.scCount + 1 }));
+          nextScAtRef.current = nowMs + intervalMs;
+          setNextScInSec(Math.max(1, Math.ceil(intervalMs / 1000)));
+        } else {
+          const seq = chatSeqRef.current;
+          chatSeqRef.current += 1;
+          const entry = nextSimulatedChat(seq, nowMs);
+          setSimulatedChats((prev) => appendBounded(prev, entry, MAX_SIMULATED_CHATS));
+          setStreamStats((prev) => ({ ...prev, chatCount: prev.chatCount + 1 }));
+        }
+      };
+
+      if (offlineRef.current || tickInFlightRef.current || !capabilitiesRef.current.includes("sandbox.scenario")) {
+        localFallback();
+        return;
+      }
+      tickInFlightRef.current = true;
+      try {
+        const res = await client.ingestStreamTick(role, kind);
+        setSnapshot(res.snapshot);
+        if (kind === "sc") {
+          setStreamStats((prev) => ({ ...prev, scCount: prev.scCount + 1 }));
+          nextScAtRef.current = nowMs + intervalMs;
+          setNextScInSec(Math.max(1, Math.ceil(intervalMs / 1000)));
+        } else {
+          setStreamStats((prev) => ({ ...prev, chatCount: prev.chatCount + 1 }));
+        }
+      } catch {
+        localFallback();
+      } finally {
+        tickInFlightRef.current = false;
+      }
+    },
+    [client, role],
+  );
+
+  const pushNextSc = useCallback(
+    (nowMs: number, intervalMs: number) => {
+      void pushBackendTick("sc", nowMs, intervalMs);
+    },
+    [pushBackendTick],
+  );
 
   useEffect(() => {
     if (!streamRunning) {
       return;
     }
     const timer = window.setInterval(() => {
-      const nowMs = Date.now();
-      const seq = chatSeqRef.current;
-      chatSeqRef.current += 1;
-      const entry = nextSimulatedChat(seq, nowMs);
-      setSimulatedChats((prev) => appendBounded(prev, entry, MAX_SIMULATED_CHATS));
-      setStreamStats((prev) => ({ ...prev, chatCount: prev.chatCount + 1 }));
+      void pushBackendTick("chat", Date.now(), scIntervalMs);
     }, chatIntervalMs);
     return () => window.clearInterval(timer);
-  }, [streamRunning, chatIntervalMs]);
+  }, [streamRunning, chatIntervalMs, scIntervalMs, pushBackendTick]);
 
   useEffect(() => {
     if (!streamRunning) {
@@ -812,11 +1210,13 @@ export function SandboxPage({ api }: { readonly api?: SandboxApi }) {
       setLoading(true);
       try {
         const next = await client.getState(targetRole);
+        offlineRef.current = false;
         setRole(next.role);
         setCapabilities(next.capabilities);
         setSnapshot(next.snapshot);
         setErrorKey(null);
       } catch {
+        offlineRef.current = true;
         setErrorKey("connect");
       } finally {
         setLoading(false);
@@ -886,12 +1286,8 @@ export function SandboxPage({ api }: { readonly api?: SandboxApi }) {
   return (
     <VoxWardShell
       activeNavId="sandbox"
+      standaloneMode
       showChannelSelector={false}
-      overrideDisabledIds={(locale) =>
-        role === "DEMO_STAGE_VIEWER"
-          ? pickLocale(SHELL_CHROME_COPY, locale).stageVisitorRestricted
-          : {}
-      }
       topBanner={(locale) => {
         const c = pickLocale(SANDBOX_COPY, locale);
         return (
@@ -912,6 +1308,8 @@ export function SandboxPage({ api }: { readonly api?: SandboxApi }) {
         snapshot={snapshot}
         loading={loading}
         errorKey={errorKey}
+        api={client}
+        onSnapshotUpdate={setSnapshot}
         simulatedChats={simulatedChats}
         simulatedScs={simulatedScs}
         streamRunning={streamRunning}

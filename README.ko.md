@@ -1,4 +1,4 @@
-> 참고: 이 문서는 [영문 원본](./README.md)을 정본으로 합니다 · `synced-to: 7aa3633e2be29c8ced064a5f661eea1e6273b33b6ab5ca78d4e814f6aba78cdc`
+> 참고: 이 문서는 [영문 원본](./README.md)을 정본으로 합니다 · `synced-to: 161bb8a43779e9bcc64b0f8db59d51800e86c390406dd2d84c6284d0961bf0e4`
 
 <div align="center">
 
@@ -14,7 +14,7 @@
 
 [English](./README.md) · [简体中文](./README.zh-CN.md) · [日本語](./README.ja.md) · **한국어** · [Français](./README.fr.md)
 
-[![release](https://img.shields.io/badge/release-rc0.1.1-orange?style=flat-square)](https://github.com/tpmoonchefryan/Voxward/releases/tag/rc0.1.1)
+[![release](https://img.shields.io/badge/release-rc0.1.2-orange?style=flat-square)](https://github.com/tpmoonchefryan/Voxward/releases/tag/rc0.1.2)
 [![live-sandbox](https://img.shields.io/badge/Live%20Demo-온라인%20샌드박스-f58a33?style=flat-square)](https://voxward.tcrn-platform.com/sandbox)
 [![license](https://img.shields.io/badge/license-Apache--2.0-lightgrey?style=flat-square)](./LICENSE)
 [![kiroween](https://img.shields.io/badge/Kiroween%202026-Frankenstein-6f42c1?style=flat-square)](./docs/KIROWEEN.md)
@@ -28,7 +28,7 @@
 > **tpmoonchefryan** 이 **Apache-2.0** 라이선스로 **Kiroween 2026(Frankenstein 트랙)** 출품을 위해 개발했습니다. 초기 화면은 **Halloween 테마 + 영어(`en`)** 로 시작하며 UI에서 **5개 언어**(`English`, `简体中文`, `日本語`, `한국어`, `Français`)를 즉시 전환할 수 있습니다.
 
 > [!IMPORTANT]
-> **프리릴리스 안내**: 현재 `rc0.1.1`은 **프리릴리스 버전**이며 실제 방송 운영 환경에서의 프로덕션 테스트는 아직 수행되지 않았습니다. 실제 방송에서 사용을 희망하는 스트리머나 운영 팀은 [**GitHub Discussions**](https://github.com/tpmoonchefryan/Voxward/discussions) 로 직접 연락해 주세요. 실제 수요를 바탕으로 향후 프로덕션 검증 정식 버전 제공을 추진할 예정입니다.
+> **프리릴리스 안내**: 현재 `rc0.1.2`은 **프리릴리스 버전**이며 실제 방송 운영 환경에서의 프로덕션 테스트는 아직 수행되지 않았습니다. 실제 방송에서 사용을 희망하는 스트리머나 운영 팀은 [**GitHub Discussions**](https://github.com/tpmoonchefryan/Voxward/discussions) 로 직접 연락해 주세요. 실제 수요를 바탕으로 향후 프로덕션 검증 정식 버전 제공을 추진할 예정입니다.
 
 ---
 
@@ -85,8 +85,8 @@ node deploy/sandbox/start-sandbox.mjs
 브라우저에서 **`http://127.0.0.1:3100/sandbox`** 를 여세요:
 
 1. 기본 **Halloween 테마 + 영어(`en`)** 로 열리며, 오른쪽 상단 메뉴에서 **5개 언어**(`en`, `zh-CN`, `ja`, `ko`, `fr`)와 **3가지 테마**(`halloween`, `light`, `dark`)를 전환할 수 있습니다.
-2. **Live Stream Simulator** 로 연속 채팅 흐름과 카운트다운 SC 알약을 확인하거나 **`+ Push SC Now`** 를 눌러 즉시 테스트할 수 있습니다.
-3. 6가지 사전 시나리오를 실행하고 4가지 데모 역할(**`Streamer View`, `Moderator View`, `Data Auditor`, `Stage Visitor`**)을 오가며 검토 워크벤치, Pure Dock, OBS 스테이지, 데이터 규정 준수 패널, 스냅샷 로그를 검증할 수 있습니다.
+2. 방문자 세션별로 격리된 **Live Stream Simulator**가 다국어 채팅과 Super Chat을 실제 백엔드 파이프라인으로 처리하는 과정과 10단계 **기능 커버리지 체크리스트**를 확인할 수 있습니다.
+3. 4가지 데모 역할(**`Streamer View`, `Moderator View`, `Data Auditor`, `Stage Visitor`**)을 전환하며 검토 및 단어장 스냅샷 롤백, **Message Anatomy Lab**, **OBS 스테이지 및 `vw-output.v1` / `blivechat` 프로토콜**, **상관 체인 감사 로그**, **AI 장애 주입 및 `item-*` 격리**, **2단계 데이터 규정 준수**, **CSV / Tri-State RBAC**를 검증할 수 있습니다.
 
 직접 k3s에서 온라인 심사위원 데모를 호스팅하려면 상태 비저장 [`deploy/k3s/sandbox/`](./deploy/k3s/sandbox/) 오버레이를 적용하세요([`deploy/k3s/README.md`](./deploy/k3s/README.md) 참고).
 
@@ -158,7 +158,7 @@ Voxward/
 
 ### 검증 범위 및 외부 미검증 경계
 
-`rc0.1.1` 기준 로컬에서 `pnpm check:deps`, `pnpm check:ds`, `pnpm typecheck`, `pnpm build`, `node scripts/deploy-check.mjs --env-file deploy/server/server.env.example`, `node scripts/verify-provenance.mjs`, `pnpm test -- --run`(199개 파일, 2,074개 테스트) 및 Playwright E2E 검증을 통과했습니다.
+`rc0.1.2` 기준 로컬에서 `pnpm check:deps`, `pnpm check:ds`, `pnpm typecheck`, `pnpm build`, `node scripts/deploy-check.mjs --env-file deploy/server/server.env.example`, `node scripts/verify-provenance.mjs`, `pnpm test -- --run`(202개 파일, 2,084개 테스트) 및 Playwright E2E 검증을 통과했습니다.
 
 컨테이너 및 온라인 샌드박스 실배포 검증: 멀티 스테이지 [`Dockerfile`](./Dockerfile) 은 Cloud Build에서 정상 빌드되었으며, k3s `/sandbox` 배포는 **[https://voxward.tcrn-platform.com/sandbox](https://voxward.tcrn-platform.com/sandbox)** 에서 실제 HTTPS 및 Playwright E2E 검증을 마쳤습니다.
 
@@ -190,6 +190,6 @@ Voxward/
 | [`PRIVACY.md`](./PRIVACY.md) | 셀프 호스팅 데이터 처리, AI 최소화 및 플랫폼 원본 경계 | [EN](./PRIVACY.md) · [zh-CN](./docs/i18n/zh-CN/PRIVACY.md) · [JA](./docs/i18n/ja/PRIVACY.md) · [KO](./docs/i18n/ko/PRIVACY.md) · [FR](./docs/i18n/fr/PRIVACY.md) |
 | [`CONTRIBUTING.md`](./CONTRIBUTING.md) | 개발 환경, 검증 게이트 및 5개 언어 문서 동기화 규칙 | [EN](./CONTRIBUTING.md) · [zh-CN](./docs/i18n/zh-CN/CONTRIBUTING.md) · [JA](./docs/i18n/ja/CONTRIBUTING.md) · [KO](./docs/i18n/ko/CONTRIBUTING.md) · [FR](./docs/i18n/fr/CONTRIBUTING.md) |
 | [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md) | 커뮤니티 행동 강령 및 비공개 신고 안내 | [EN](./CODE_OF_CONDUCT.md) · [zh-CN](./docs/i18n/zh-CN/CODE_OF_CONDUCT.md) · [JA](./docs/i18n/ja/CODE_OF_CONDUCT.md) · [KO](./docs/i18n/ko/CODE_OF_CONDUCT.md) · [FR](./docs/i18n/fr/CODE_OF_CONDUCT.md) |
-| [`CHANGELOG.md`](./CHANGELOG.md) | 릴리스 변경 이력 (`rc0.1.1`) | English |
+| [`CHANGELOG.md`](./CHANGELOG.md) | 릴리스 변경 이력 (`rc0.1.2`) | English |
 | [`deploy/k3s/README.md`](./deploy/k3s/README.md) | k3s 컨테이너 빌드, 온라인 `/sandbox` 및 셀프 호스팅 운영 매니페스트 | English |
 | [`LICENSE`](./LICENSE) & [`NOTICE`](./NOTICE) | Apache-2.0 라이선스 및 SIL OFL 1.1 폰트를 포함한 제3자 고지 | English (authoritative) |

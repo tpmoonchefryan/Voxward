@@ -18,6 +18,7 @@ import {
   type SuperChatItemDisplay,
 } from "../../components/youtube-sc";
 import {
+  DOCK_COPY,
   formatBuiltInTermCategory,
   MODERATION_COPY,
   pickLocale,
@@ -317,13 +318,13 @@ export function ModerationWorkbench({
   return (
     <div className="vw-stack-md">
       {snapshot?.faults.platformFault ? (
-        <BannerNotice tone="warning" title={copy.conflictTitle}>
+        <BannerNotice tone="warning" title={pickLocale(DOCK_COPY, resolvedLocale).platformFaultTitle}>
           {snapshot.faults.platformFault.message}
         </BannerNotice>
       ) : null}
 
       {snapshot?.faults.modelFault ? (
-        <BannerNotice tone="warning" title={copy.conflictTitle}>
+        <BannerNotice tone="warning" title={pickLocale(DOCK_COPY, resolvedLocale).modelFaultTitle}>
           {snapshot.faults.modelFault.message}
         </BannerNotice>
       ) : null}

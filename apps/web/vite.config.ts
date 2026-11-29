@@ -26,7 +26,7 @@ export default defineConfig({
         },
       },
       "/output": {
-        target: "http://127.0.0.1:3000",
+        target: process.env.VOXWARD_SANDBOX_ORIGIN ?? "http://127.0.0.1:3000",
         ws: true,
       },
       "/sandbox-api": process.env.VOXWARD_SANDBOX_ORIGIN ?? "http://127.0.0.1:3100",

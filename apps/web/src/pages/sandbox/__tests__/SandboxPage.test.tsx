@@ -76,8 +76,8 @@ describe("SandboxView & SandboxPage (VW-Draft-07)", () => {
     expect(html).toContain("Chat Cadence");
     expect(html).toContain("SC Interval");
     expect(html).toContain("+ Push SC Now");
-    expect(html).toContain("OBS Overlay Stage Preview");
-    expect(html).toContain("Moderation Workbench");
+    expect(html).toContain("OBS &amp; Output");
+    expect(html).toContain("Moderation");
     expect(html).toContain("Can this &lt;script&gt; pass?");
   });
 
@@ -124,7 +124,7 @@ describe("SandboxView & SandboxPage (VW-Draft-07)", () => {
     expect(html).not.toContain("Review Queue (");
   });
 
-  it("wraps SandboxPage in VoxWardShell with EnvironmentBanner in topBanner defaulting to English", () => {
+  it("wraps SandboxPage in standalone VoxWardShell with EnvironmentBanner in topBanner and no Sign in or top nav links", () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
         <SandboxPage />
@@ -134,5 +134,9 @@ describe("SandboxView & SandboxPage (VW-Draft-07)", () => {
     expect(html).toContain("tcrn-product-shell");
     expect(html).toContain(SANDBOX_BANNER_TEXT);
     expect(html).toContain("Interactive Sandbox");
+    expect(html).toContain('data-product-shell-header-actions="absent"');
+    expect(html).not.toContain("Sign in");
+    expect(html).not.toContain("Users &amp; RBAC");
+    expect(html).not.toContain("Integrations");
   });
 });

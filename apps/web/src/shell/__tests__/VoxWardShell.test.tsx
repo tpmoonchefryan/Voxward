@@ -79,4 +79,46 @@ describe("VoxWardShell & navigation model", () => {
     expect(html).toContain("Shell body");
     expect(html).not.toContain("tcrn-shell-theme-toggle");
   });
+
+  it("hides top navigation, sign-in button, and skips /auth/session probe when standaloneMode is enabled", () => {
+    let sessionCalls = 0;
+    const stubClient: ShellPreferencesClient = {
+      getSession: async () => {
+        sessionCalls += 1;
+        return null;
+      },
+      login: async () => {
+        throw new Error("NOT_CALLED");
+      },
+      logout: async () => {},
+      listChannels: async () => [],
+      getShellPreferences: async () => null,
+      saveShellPreferences: async (input) => input,
+    };
+
+    const html = renderToStaticMarkup(
+      <MemoryRouter initialEntries={["/sandbox"]}>
+        <VoxWardShell
+          activeNavId="sandbox"
+          standaloneMode
+          pageTitle="Interactive Sandbox"
+          pageDescription="Isolated preview"
+          client={stubClient}
+        >
+          <div>Sandbox content</div>
+        </VoxWardShell>
+      </MemoryRouter>,
+    );
+
+    expect(sessionCalls).toBe(0);
+    expect(html).toContain("tcrn-product-shell");
+    expect(html).toContain("data-shell-avatar");
+    expect(html).toContain("theme and language");
+    expect(html).toContain('data-product-shell-header-actions="absent"');
+    expect(html).not.toContain("Sign in");
+    expect(html).not.toContain("Pure Danmaku Dock");
+    expect(html).not.toContain("Audit Logs");
+    expect(html).not.toContain("data-shell-bell");
+    expect(html).toContain("Interactive Sandbox");
+  });
 });

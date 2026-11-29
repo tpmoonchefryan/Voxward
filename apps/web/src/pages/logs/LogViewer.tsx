@@ -52,24 +52,35 @@ function techStatusBadge(status: LogViewerTechnicalItem["status"], copy: LogsCop
   return <Badge tone="positive">{copy.techStatus.ok}</Badge>;
 }
 
-function LogViewerSurface({
+export function LogViewerSurface({
   channelIdParam,
   fetchImpl,
+  initialTab,
+  initialCorrelationId = null,
 }: {
   readonly channelIdParam?: string;
   readonly fetchImpl?: FetchLike;
+  readonly initialTab?: LogTabId;
+  readonly initialCorrelationId?: string | null;
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const { activeChannelId, locale } = useVoxWardShell();
   const channelId = channelIdParam ?? activeChannelId;
   const copy = pickLocale(LOGS_COPY, locale);
 
-  const [tab, setTab] = useState<LogTabId>(() => normalizeTab(searchParams.get("tab")));
+  const [tab, setTab] = useState<LogTabId>(() => initialTab ?? normalizeTab(searchParams.get("tab")));
   const [correlationFilter, setCorrelationFilter] = useState<string>(
-    () => searchParams.get("correlationId") ?? "",
+    () => initialCorrelationId ?? searchParams.get("correlationId") ?? "",
   );
-  const [chainCorrelationId, setChainCorrelationId] = useState<string | null>(null);
+  const [chainCorrelationId, setChainCorrelationId] = useState<string | null>(initialCorrelationId);
   const [chainInitialLogId, setChainInitialLogId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (initialCorrelationId) {
+      setChainCorrelationId(initialCorrelationId);
+      setCorrelationFilter(initialCorrelationId);
+    }
+  }, [initialCorrelationId]);
 
   const [technicalItems, setTechnicalItems] = useState<readonly LogViewerTechnicalItem[]>([]);
   const [changeItems, setChangeItems] = useState<readonly LogViewerChangeItem[]>([]);

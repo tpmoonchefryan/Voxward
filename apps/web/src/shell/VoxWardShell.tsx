@@ -87,6 +87,7 @@ export interface VoxWardShellProps {
   readonly showChannelSelector?: boolean;
   readonly onSelectChannel?: (channelId: string) => void;
   readonly requireAuth?: boolean;
+  readonly standaloneMode?: boolean;
   readonly topBanner?: LocaleAware<ReactNode>;
   readonly overrideDisabledIds?: LocaleAware<Partial<Record<VoxWardNavId, string>>>;
   readonly notificationsCount?: number;
@@ -125,6 +126,7 @@ export function VoxWardShell({
   showChannelSelector = false,
   onSelectChannel,
   requireAuth = false,
+  standaloneMode = false,
   topBanner,
   overrideDisabledIds,
   notificationsCount = 0,
@@ -144,7 +146,7 @@ export function VoxWardShell({
   );
 
   const [session, setSession] = useState<SessionInfo | null>(null);
-  const [sessionLoading, setSessionLoading] = useState(true);
+  const [sessionLoading, setSessionLoading] = useState(!standaloneMode);
   const [channels, setChannels] = useState<readonly ShellChannelSummary[]>([]);
   const [rightPins, setRightPins] = useState<readonly string[]>(DEFAULT_RIGHT_PINS);
   const [prefsSeed, setPrefsSeed] = useState<{
@@ -256,6 +258,13 @@ export function VoxWardShell({
   }, [controller.theme, controller.locale, location.pathname, requireAuth, session]);
 
   const reloadSession = useCallback(async () => {
+    if (standaloneMode) {
+      sessionRef.current = null;
+      setSession(null);
+      setChannels([]);
+      setSessionLoading(false);
+      return;
+    }
     setSessionLoading(true);
     try {
       const currentSession = await shellClient.getSession();
@@ -330,7 +339,7 @@ export function VoxWardShell({
         setSessionLoading(false);
       }
     }
-  }, [shellClient, requireAuth]);
+  }, [shellClient, requireAuth, standaloneMode]);
 
   useEffect(() => {
     void reloadSession();
@@ -513,17 +522,19 @@ export function VoxWardShell({
           moduleName={navModel.currentLabel}
           brandProductId="voxward"
           currentRouteLabel={navModel.currentLabel}
-          navGroups={navModel.navGroups}
-          rightNavGroups={navModel.rightNavGroups}
-          rightPinnedIds={rightPins}
-          onRightPinsReorder={handleRightPinsReorder}
+          navGroups={standaloneMode ? [] : navModel.navGroups}
+          rightNavGroups={standaloneMode ? [] : navModel.rightNavGroups}
+          rightPinnedIds={standaloneMode ? [] : rightPins}
+          onRightPinsReorder={standaloneMode ? undefined : handleRightPinsReorder}
           topBanner={resolvedTopBanner}
           locales={VOXWARD_LOCALES}
           seasonalThemes={["halloween"]}
           themeControl="menu"
-          pinnedIds={controller.productShellControlProps.pinnedIds}
-          onPinnedChange={controller.productShellControlProps.onPinnedChange}
-          onPinsReorder={controller.productShellControlProps.onPinsReorder}
+          pinnedIds={standaloneMode ? [] : controller.productShellControlProps.pinnedIds}
+          onPinnedChange={standaloneMode ? undefined : controller.productShellControlProps.onPinnedChange}
+          onPinsReorder={standaloneMode ? undefined : controller.productShellControlProps.onPinsReorder}
+          menuOpen={standaloneMode ? false : undefined}
+          menuShortcut={standaloneMode ? false : true}
           currentTheme={controller.productShellControlProps.currentTheme}
           onThemeChange={controller.productShellControlProps.onThemeChange}
           currentLocale={controller.productShellControlProps.currentLocale}
@@ -534,13 +545,13 @@ export function VoxWardShell({
           localeDefinition={controller.productShellControlProps.localeDefinition}
           onSearchQueryChange={controller.productShellControlProps.onSearchQueryChange}
           searchProvider={controller.productShellControlProps.searchProvider}
-          headerActions={headerActions}
+          headerActions={standaloneMode ? undefined : headerActions}
           account={
             session
               ? { name: session.displayName }
               : { name: chromeCopy.guest, initials: "?" }
           }
-          notifications={{ unread: notificationsCount }}
+          notifications={standaloneMode ? undefined : { unread: notificationsCount }}
           pageHeader={{
             title: resolvedPageTitle,
             description: resolvedPageDescription,
