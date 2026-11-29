@@ -35,7 +35,7 @@ docker buildx build --push --provenance=mode=max -t ghcr.io/<org>/voxward:<tag> 
 docker buildx imagetools inspect ghcr.io/<org>/voxward:<tag>
 ```
 
-The repository manifests pin the immutable attested OCI digest (`ghcr.io/tpmoonchefryan/voxward@sha256:dca8691ecc042e9c692155ee363616916ce93a19e07b65371022952d98df588e`) built by [container-provenance.yml](../../.github/workflows/container-provenance.yml) and verified against `deploy/provenance.json` (`imageDigestStatus: verified`). Verify SLSA v1.0 provenance live before deploying:
+The repository manifests pin the immutable attested OCI digest (`ghcr.io/tpmoonchefryan/voxward@sha256:35213ef63046fd27b9f58768a567e22b93c31c99668aa859a7907b4d0b8dfb78`) built by [container-provenance.yml](../../.github/workflows/container-provenance.yml) and verified against `deploy/provenance.json` (`imageDigestStatus: verified`). Verify SLSA v1.0 provenance live before deploying:
 
 ```bash
 node scripts/deploy-check.mjs --env-file deploy/server/server.env.example

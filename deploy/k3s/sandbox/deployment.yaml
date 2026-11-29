@@ -36,7 +36,7 @@ spec:
       containers:
         - name: voxward-sandbox
           # Immutable attested OCI image built by .github/workflows/container-provenance.yml (verify via scripts/verify-provenance.mjs).
-          image: ghcr.io/tpmoonchefryan/voxward@sha256:dca8691ecc042e9c692155ee363616916ce93a19e07b65371022952d98df588e
+          image: ghcr.io/tpmoonchefryan/voxward@sha256:35213ef63046fd27b9f58768a567e22b93c31c99668aa859a7907b4d0b8dfb78
           imagePullPolicy: IfNotPresent
           args:
             - apps/server/dist/sandbox-main.js

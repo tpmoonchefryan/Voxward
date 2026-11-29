@@ -15,7 +15,7 @@
   "ciNodeVersion": "24",
   "appImage": {
     "repository": "ghcr.io/tpmoonchefryan/voxward",
-    "digest": "sha256:dca8691ecc042e9c692155ee363616916ce93a19e07b65371022952d98df588e",
+    "digest": "sha256:35213ef63046fd27b9f58768a567e22b93c31c99668aa859a7907b4d0b8dfb78",
     "imageDigestStatus": "verified",
     "manifests": [
       "deploy/k3s/production/deployment.yaml",
@@ -25,12 +25,12 @@
     "provenance": {
       "predicateType": "https://slsa.dev/provenance/v1",
       "sourceRepository": "https://github.com/tpmoonchefryan/Voxward",
-      "sourceCommit": "c4c2f2921fc171044542de24e12ea68babeb8ba2",
+      "sourceCommit": "8ebaf2f04c4dad9151a705c6e5fb0d364b0b21de",
       "workflow": ".github/workflows/container-provenance.yml",
-      "workflowRunId": "46035916475",
-      "workflowRunUrl": "https://github.com/tpmoonchefryan/Voxward/actions/runs/46035916475",
-      "attestationApiUrl": "https://api.github.com/repos/tpmoonchefryan/Voxward/attestations/sha256:dca8691ecc042e9c692155ee363616916ce93a19e07b65371022952d98df588e",
-      "attestationUrl": "https://github.com/tpmoonchefryan/Voxward/attestations/73205026"
+      "workflowRunId": "46234376359",
+      "workflowRunUrl": "https://github.com/tpmoonchefryan/Voxward/actions/runs/46234376359",
+      "attestationApiUrl": "https://api.github.com/repos/tpmoonchefryan/Voxward/attestations/sha256:35213ef63046fd27b9f58768a567e22b93c31c99668aa859a7907b4d0b8dfb78",
+      "attestationUrl": "https://github.com/tpmoonchefryan/Voxward/attestations/73631027"
     }
   }
 }
